@@ -152,9 +152,10 @@ function createBrowserBackend() {
 
   /**
    * Moves a file and returns its new handle. Current browsers can move it
-   * directly, which is instant and keeps its modified date. Otherwise copy it,
-   * check the copy, and only then delete the original. If anything fails, the
-   * original stays where it was.
+   * directly, which is instant. Otherwise copy it, check the copy, and only then
+   * delete the original. If anything fails, the original stays where it was.
+   * Either way, on Windows the browser marks the file as downloaded, which
+   * changes its modified date. A page can't turn that off.
    */
   async function relocate(from, to, name, wantedName, onProgress) {
     const source = await from.getFileHandle(name);

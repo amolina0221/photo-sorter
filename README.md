@@ -31,6 +31,11 @@ move files, and can only reach the two folders you pick.
 Files are **moved**, not copied. Try it on a few copies first if you'd like to see
 how it behaves.
 
+**On Windows, the browser version changes each moved file's "modified" date to
+today** and marks the file as coming from the internet, because the browser treats
+it like a download. The photo itself is unchanged, including the date it was taken.
+To keep modified dates, use the [Python version](#any-browser-with-python).
+
 ### Keyboard shortcuts
 
 | Key       | Action                      |
@@ -46,14 +51,14 @@ Click **Code**, then **Download ZIP** at the top of this page, and unzip it.
 
 ### Chrome or Edge, without Python
 
-Double-click `index.html`. It works offline. Two things differ from the web page:
-HEIC photos take longer to appear, and moving a file changes its "modified" date
-to today. The date a photo was taken is stored inside the photo and doesn't change.
+Double-click `index.html`. It works offline and behaves like the web page, except
+that HEIC photos take longer to appear.
 
 ### Any browser, with Python
 
-This version works in every browser, including Firefox and Safari, and adds a
-button that opens a folder in File Explorer or Finder. You need
+This version works in every browser, including Firefox and Safari. It keeps each
+file's modified date, and adds a button that opens a folder in File Explorer or
+Finder. You need
 [Python 3.10 or newer](https://www.python.org/downloads/).
 
 **Windows:** double-click `Start Photo Sorter.bat`. The first run installs the
