@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Sorter</title>
+<meta name="description" content="Sort photos and videos into folders, one click each. Your files stay on your computer.">
+<!-- photo_sorter.py changes this to "python" when it serves the page. -->
+<meta name="photo-sorter-backend" content="browser">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📁</text></svg>">
+<style>
+  :root {
+    --bg: #14161a;
+    --panel: #1d2027;
+    --panel-2: #262a33;
+    --border: #333844;
+    --text: #e8eaed;
+    --muted: #9aa0ab;
+    --accent: #4f8cff;
+    --accent-2: #3a6fd8;
+    --good: #34c759;
+    --warn: #ff9f0a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.4 -apple-system, Segoe UI, Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header .title { font-weight: 700; font-size: 16px; margin-right: 4px; }
+  header .field { display: flex; align-items: center; gap: 6px; }
+  header label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .chosen { display: flex; flex-direction: column; gap: 3px; font-size: 12px; min-width: 0; }
+  .chosen-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .chosen-label {
+    color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; background: #111318; border: 1px solid var(--border);
+    border-radius: 4px; padding: 1px 6px; width: 46px; text-align: center; flex: none;
+  }
+  .pathval {
+    color: var(--text); font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left;
+    max-width: 46vw;
+  }
+  .pathval.unset { color: var(--muted); font-family: inherit; font-style: italic; direction: ltr; }
+  .spacer { flex: 1; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-2); }
+  button:disabled { opacity: .4; cursor: default; border-color: var(--border); }
+
+  main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    min-height: 0;
+    background:
+      radial-gradient(circle at 50% 40%, #1b1e25 0%, #101216 80%);
+  }
+  .stage { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 16px; }
+  #photo, #video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
+  #video { background: #000; }
+  .navbtn {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 48px; height: 72px; font-size: 24px; display: flex; align-items: center; justify-content: center;
+    background: rgba(30,34,42,.7); border: 1px solid var(--border);
+  }
+  .navbtn.left { left: 10px; } .navbtn.right { right: 10px; }
+
+  .meta {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,22,26,.85); border: 1px solid var(--border);
+    padding: 5px 12px; border-radius: 20px; font-size: 12px; color: var(--muted);
+    max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .meta b { color: var(--text); }
+
+  .empty { color: var(--muted); text-align: center; max-width: 460px; padding: 20px; }
+  .empty h2 { color: var(--text); }
+
+  /* First screen of the browser version: pick the two folders. */
+  .setup { max-width: 560px; padding: 20px; font-size: 16px; line-height: 1.5; }
+  .setup h1 { font-size: 30px; line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+  .setup p { margin: 0 0 20px; }
+  .setup a { color: #8ab4ff; }
+  .setup-row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .setup-row button { min-height: 46px; min-width: 210px; font-size: 15px; text-align: left; }
+  .setup-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .setup .resume { width: 100%; min-height: 46px; font-size: 15px; margin-bottom: 20px; }
+  .setup .small { font-size: 14px; color: var(--muted); margin: 20px 0 0; }
+  body.setting-up footer, body.setting-up .navbtn, body.setting-up .meta,
+  body.setting-up #chooseBtn, body.setting-up .chosen, body.setting-up #counter { display: none; }
+  button:focus-visible, .folder:focus-visible, a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  footer {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 10px 14px;
+    max-height: 34vh;
+    overflow-y: auto;
+  }
+  .foot-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .foot-row .label { color: var(--muted); font-size: 12px; }
+  .folders { display: flex; flex-wrap: wrap; gap: 8px; }
+  .folder {
+    position: relative;
+    display: flex; align-items: center; gap: 9px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    padding: 6px 30px 6px 6px; border-radius: 9px; cursor: pointer;
+    transition: transform .05s ease; min-width: 150px;
+  }
+  .folder:hover { border-color: var(--accent); background: #2c3140; }
+  .folder:active { transform: scale(.97); }
+  .folder .thumb {
+    width: 46px; height: 46px; border-radius: 6px; overflow: hidden; flex: none;
+    display: flex; align-items: center; justify-content: center; background: #111318;
+  }
+  .folder .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .folder .thumb.empty { color: var(--muted); font-size: 22px; }
+  .folder .info { display: flex; flex-direction: column; gap: 1px; }
+  .folder .fname { font-size: 14px; color: var(--text); }
+  .folder .fcount { font-size: 11px; color: var(--muted); }
+  .folder .key {
+    color: var(--muted); font-size: 11px; background: #111318;
+    border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; align-self: flex-start;
+  }
+  .folder .openbtn {
+    position: absolute; top: 4px; right: 4px;
+    background: transparent; border: none; color: var(--muted);
+    font-size: 13px; padding: 2px 5px; border-radius: 5px; opacity: 0;
+  }
+  .folder:hover .openbtn { opacity: .8; }
+  .folder .openbtn:hover { opacity: 1; color: var(--accent); background: #111318; border: none; }
+  .folder.flash { border-color: var(--good); background: #1f3326; }
+
+  .warn { color: var(--warn); font-size: 12px; max-width: 420px; }
+
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: #23272f; border: 1px solid var(--border); color: var(--text);
+    padding: 10px 16px; border-radius: 10px; font-size: 13px; opacity: 0;
+    pointer-events: none; transition: opacity .2s ease; box-shadow: 0 6px 24px rgba(0,0,0,.4);
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: #ff5b5b; }
+  .hidden { display: none !important; }
+  .hint { color: var(--muted); font-size: 12px; }
+  kbd { background:#111318; border:1px solid var(--border); border-radius:4px; padding:1px 5px; font-size:11px; }
+</style>
+</head>
+<body class="setting-up">
+  <header>
+    <span class="title">📁 Photo Sorter</span>
+    <button id="chooseBtn" class="primary">📂 Choose folders…</button>
+    <div class="chosen">
+      <div class="chosen-row"><span class="chosen-label">From</span>
+        <span id="srcPath" class="pathval">— not chosen —</span></div>
+      <div class="chosen-row"><span class="chosen-label">To</span>
+        <span id="destPath" class="pathval">— not chosen —</span></div>
+    </div>
+    <div class="spacer"></div>
+    <span id="warn" class="warn hidden"></span>
+    <span id="counter" class="hint"></span>
+  </header>
+
+  <main>
+    <button class="navbtn left" id="prevBtn" title="Previous (←)">‹</button>
+    <div class="stage" id="stage">
+      <div class="setup hidden" id="setup">
+        <h1>Sort photos into folders, one click each</h1>
+        <p>Choose the photos to sort, then the folder they should be sorted into.
+        Every folder inside that one becomes a button.</p>
+        <button id="resumeBtn" class="primary resume hidden"></button>
+        <div class="setup-row"><button id="chooseFrom">Choose photos to sort</button><span id="fromName"></span></div>
+        <div class="setup-row"><button id="chooseTo">Choose where they go</button><span id="toName"></span></div>
+        <p class="small">Your photos stay on this computer. Nothing is uploaded.
+        <a href="https://github.com/amolina0221/photo-sorter#readme">Read how it works</a></p>
+      </div>
+      <div class="setup hidden" id="unsupported">
+        <h1>This browser can't open your folders</h1>
+        <p>Open this page in Chrome or Edge on a computer. To use Firefox or Safari,
+        <a href="https://github.com/amolina0221/photo-sorter#any-browser-with-python">download
+        Photo Sorter and run it with Python</a>.</p>
+      </div>
+      <div class="empty hidden" id="emptyState">
+        <h2>Point me at your photos &amp; videos</h2>
+        <p>Click <b>📂 Choose folders</b> up top. A file window opens to pick the
+        <b>From</b> folder (the photos/videos to sort), then a second one for the
+        <b>To</b> folder (whose subfolders you'll sort into).</p>
+        <p class="hint">Every subfolder inside the <b>To</b> folder becomes a one-click button.
+        You can also make new folders from here.</p>
+      </div>
+      <img id="photo" class="hidden" alt="">
+      <video id="video" class="hidden" controls autoplay muted loop playsinline></video>
+      <div id="loading" class="empty hidden"><h2>⏳ Loading…</h2>
+        <p class="hint">Converting this photo for preview.</p></div>
+      <div id="noPreview" class="empty hidden"></div>
+    </div>
+    <button class="navbtn right" id="nextBtn" title="Next (→)">›</button>
+    <div class="meta hidden" id="meta"></div>
+  </main>
+
+  <footer>
+    <div class="foot-row">
+      <span class="label">Send to:</span>
+      <div class="folders" id="folders"></div>
+      <button id="newFolderBtn">+ New folder</button>
+    </div>
+    <div class="foot-row">
+      <button id="undoBtn" disabled>↩ Undo</button>
+      <button id="skipBtn">Skip →</button>
+      <span class="hint">Shortcuts: <kbd>←</kbd>/<kbd>→</kbd> navigate · <kbd>1</kbd>–<kbd>9</kbd> send to folder · <kbd>U</kbd> undo · <kbd>S</kbd> skip</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let photos = [];      // filenames still to sort
+let folders = [];     // destination subfolder names
+let idx = 0;          // current photo index
+let canUndo = false;
+let busy = false;
+let sortedSome = false; // anything moved since the folders were chosen?
+
+// ---- Backends ---------------------------------------------------------------
+// The page works the same way with either one: photo_sorter.py (below), or
+// browser-mode.js, which reads and moves the files from the page itself.
+const BROWSER_MODE = document.querySelector('meta[name="photo-sorter-backend"]').content === "browser";
+let backend = null;
+let coverV = {}; // folder name -> cache-buster so thumbnails refresh after a move
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  return res.json();
+}
+const post = (path, body) => api(path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body || {}),
+});
+
+const pythonBackend = {
+  canOpenFolders: true,
+  state: () => api("/api/state"),
+  move: (name, folder) => post("/api/move", { name, folder }),
+  async undo() {
+    const r = await post("/api/undo");
+    if (r.ok === false) return r;
+    const s = await api("/api/state");
+    return { ...r, photos: s.photos, folders: s.folders };
+  },
+  newFolder: (name) => post("/api/new-folder", { name }),
+  openFolder: (name) => post("/api/open-folder", { name }),
+  mediaUrl: async (name) => `/api/image?name=${encodeURIComponent(name)}&t=${Date.now()}`,
+  coverUrl: async (folder) => `/api/folder-image?folder=${encodeURIComponent(folder)}&v=${coverV[folder] || 0}`,
+  prefetch() {},
+};
+
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => (t.className = "toast"), 1800);
+}
+
+const VIDEO_RE = /\.(mp4|m4v|mov|webm|ogv|mkv|avi)$/i;
+// Photo formats the server converts to JPEG before the browser can show them.
+const CONVERT_RE = /\.(heic|heif|hif|arw|cr2|cr3|nef|dng|raf|rw2|orf|sr2|srf|pef|raw|3fr|erf|kdc|mrw)$/i;
+function isVideo(name) { return VIDEO_RE.test(name); }
+function needsConvert(name) { return CONVERT_RE.test(name); }
+
+// Fully release the <video> so its file isn't locked when we move it (Windows).
+function stopMedia() {
+  const v = $("video");
+  try { v.pause(); } catch (e) {}
+  v.removeAttribute("src");
+  v.load();
+  $("photo").removeAttribute("src");
+  releaseMediaUrl();
+}
+
+let mediaUrl = null; // what's on screen now
+function releaseMediaUrl(next = null) {
+  if (mediaUrl && mediaUrl.startsWith("blob:")) URL.revokeObjectURL(mediaUrl);
+  mediaUrl = next;
+}
+
+let renderId = 0; // lets a slow preview notice that you've moved on
+
+function showNoPreview(html) {
+  const np = $("noPreview");
+  np.innerHTML = html;
+  np.classList.remove("hidden");
+}
+
+async function render() {
+  const thisRender = ++renderId;
+  const total = photos.length;
+  $("counter").textContent = total
+    ? `${Math.min(idx + 1, total)} / ${total} item${total === 1 ? "" : "s"}`
+    : "";
+  $("undoBtn").disabled = !canUndo;
+
+  const img = $("photo"), video = $("video"), empty = $("emptyState"),
+        noPrev = $("noPreview"), loading = $("loading"), meta = $("meta");
+
+  if (!total) {
+    stopMedia();
+    img.classList.add("hidden");
+    video.classList.add("hidden");
+    noPrev.classList.add("hidden");
+    loading.classList.add("hidden");
+    meta.classList.add("hidden");
+    empty.classList.remove("hidden");
+    if (loadedOnce) {
+      empty.innerHTML = sortedSome ? "<h2>All sorted! 🎉</h2>"
+        : `<h2>No photos or videos here</h2>
+           <p>Photo Sorter shows files directly inside the <b>From</b> folder, not the
+           ones in its subfolders. Click <b>Choose folders</b> to pick another.</p>`;
+    }
+    $("prevBtn").disabled = true;
+    $("nextBtn").disabled = true;
+    return;
+  }
+
+  if (idx >= total) idx = total - 1;
+  if (idx < 0) idx = 0;
+  empty.classList.add("hidden");
+  meta.classList.remove("hidden");
+  const name = photos[idx];
+  meta.innerHTML = `<b>${escapeHtml(name)}</b>`;
+  $("prevBtn").disabled = idx <= 0;
+  $("nextBtn").disabled = idx >= total - 1;
+
+  loading.classList.add("hidden");
+  noPrev.classList.add("hidden");
+
+  if (isVideo(name)) {
+    img.classList.add("hidden");
+    img.removeAttribute("src");
+    const src = await backend.mediaUrl(name);
+    if (thisRender !== renderId) return URL.revokeObjectURL(src);
+    releaseMediaUrl(src);
+    video.classList.remove("hidden");
+    video.onerror = () => {
+      // Format the browser can't decode (e.g. .mkv/.avi) — still sortable.
+      video.classList.add("hidden");
+      showNoPreview(`<h2>🎬 No preview for this video type</h2>
+        <p class="hint">Your browser can't play this format, but you can still
+        sort it — just click a folder below.</p>`);
+    };
+    video.src = src || "";
+    video.load();
+    const p = video.play();
+    if (p) p.catch(() => {}); // autoplay may be blocked; the controls still work
+  } else {
+    stopMedia();
+    video.classList.add("hidden");
+    // HEIC/RAW need a moment to convert — show a spinner until the JPEG arrives.
+    if (needsConvert(name)) {
+      img.classList.add("hidden");
+      loading.classList.remove("hidden");
+    } else {
+      img.classList.remove("hidden");
+    }
+    img.onload = () => { loading.classList.add("hidden"); img.classList.remove("hidden"); };
+    const noPreview = img.onerror = () => {
+      loading.classList.add("hidden");
+      img.classList.add("hidden");
+      showNoPreview(`<h2>🖼️ Couldn't preview this photo</h2>
+        <p class="hint">The format may be unsupported on this computer, but the
+        file still sorts normally — just click a folder below.</p>`);
+    };
+    img.alt = name;
+    const src = await backend.mediaUrl(name);
+    if (thisRender !== renderId) return URL.revokeObjectURL(src);
+    releaseMediaUrl(src);
+    if (src) img.src = src;
+    else noPreview();
+  }
+  backend.prefetch(photos.slice(idx + 1, idx + 4));
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderFolders() {
+  const wrap = $("folders");
+  wrap.innerHTML = "";
+  if (!folders.length) {
+    const span = document.createElement("span");
+    span.className = "hint";
+    span.textContent = "No subfolders yet — click “+ New folder” to make one.";
+    wrap.appendChild(span);
+    return;
+  }
+  folders.forEach((f, i) => {
+    const btn = document.createElement("div");
+    btn.className = "folder";
+    btn.dataset.folder = f.name;
+    btn.tabIndex = 0;
+    btn.setAttribute("role", "button");
+    const plural = f.count === 1 ? "" : "s";
+    btn.title = `Send this item to “${f.name}” — ${f.count} item${plural} inside`;
+
+    // Thumbnail: shows a photo already in the folder, so you can tell it apart.
+    const thumb = document.createElement("div");
+    thumb.className = "thumb" + (f.cover ? "" : " empty");
+    if (f.cover) {
+      const im = document.createElement("img");
+      im.alt = "";
+      im.onload = im.onerror = () => URL.revokeObjectURL(im.src); // frees blob: URLs
+      backend.coverUrl(f.name).then((url) => {
+        if (url) im.src = url;
+        else { thumb.classList.add("empty"); thumb.textContent = "🖼️"; }
+      });
+      thumb.appendChild(im);
+    } else {
+      // No image to show a thumbnail from: video-only folder gets 🎬, empty gets 📁.
+      thumb.textContent = f.count > 0 ? "🎬" : "📁";
+    }
+    btn.appendChild(thumb);
+
+    const info = document.createElement("div");
+    info.className = "info";
+    info.innerHTML =
+      `<span class="fname">${escapeHtml(f.name)}</span>` +
+      `<span class="fcount">${f.count} item${plural}</span>`;
+    btn.appendChild(info);
+
+    if (i < 9) {
+      const key = document.createElement("span");
+      key.className = "key";
+      key.textContent = i + 1;
+      btn.appendChild(key);
+    }
+
+    // Open in File Explorer to peek inside without moving anything.
+    if (backend.canOpenFolders) {
+      const open = document.createElement("button");
+      open.className = "openbtn";
+      open.textContent = "⧉";
+      open.title = "Open this folder in File Explorer";
+      open.addEventListener("click", (e) => { e.stopPropagation(); openFolder(f.name); });
+      open.addEventListener("keydown", (e) => e.stopPropagation());
+      btn.appendChild(open);
+    }
+
+    btn.addEventListener("click", () => sendTo(f.name, btn));
+    btn.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.repeat) sendTo(f.name, btn); });
+    wrap.appendChild(btn);
+  });
+}
+
+async function openFolder(name) {
+  const r = await backend.openFolder(name);
+  if (r.ok === false) toast(r.error || "Could not open folder.", true);
+}
+
+let loadedOnce = false;
+
+// Warn only if the folder actually contains files we can't convert here.
+const HEIC_RE = /\.(heic|heif|hif)$/i;
+const RAW_RE = /\.(arw|cr2|cr3|nef|dng|raf|rw2|orf|sr2|srf|pef|raw|3fr|erf|kdc|mrw)$/i;
+function updateWarn(converters, list) {
+  const c = converters || { heic: true, raw: true };
+  const needHeic = !c.heic && list.some(n => HEIC_RE.test(n));
+  const needRaw = !c.raw && list.some(n => RAW_RE.test(n));
+  const w = $("warn");
+  if (!needHeic && !needRaw) { w.classList.add("hidden"); w.textContent = ""; return; }
+  const pkgs = [needHeic && "pillow-heif", needRaw && "rawpy"].filter(Boolean).join(" ");
+  w.textContent = `⚠ Some photos can't preview — run: pip install ${pkgs}`;
+  w.classList.remove("hidden");
+}
+
+let canPick = true; // whether native folder dialogs are available
+
+function setPathDisplay(el, value) {
+  if (value) { el.textContent = value; el.title = value; el.classList.remove("unset"); }
+  else { el.textContent = "— not chosen —"; el.title = ""; el.classList.add("unset"); }
+}
+
+// Fold a state/response payload into the UI.
+function applyState(s) {
+  setPathDisplay($("srcPath"), s.source || "");
+  setPathDisplay($("destPath"), s.destParent || "");
+  photos = s.photos || [];
+  folders = s.folders || [];
+  canUndo = s.canUndo;
+  if (s.source || s.destParent) loadedOnce = true;
+  sortedSome = false;
+  idx = 0;
+  updateWarn(s.converters, photos);
+  renderFolders();
+  render();
+}
+
+async function loadState() {
+  const s = await backend.state();
+  canPick = s.canPick !== false;
+  if (!canPick) $("chooseBtn").textContent = "✏️ Set folders…";
+  applyState(s);
+}
+
+// Primary flow: server opens native folder dialogs (From, then To).
+async function pickFolders() {
+  if (BROWSER_MODE) return showSetup();
+  if (!canPick) return pickByTyping();
+  const btn = $("chooseBtn");
+  btn.disabled = true;
+  const prev = btn.textContent;
+  btn.textContent = "⏳ Choose in the dialog…";
+  try {
+    const r = await api("/api/pick-folders", { method: "POST" });
+    if (r.ok === false) {
+      if (r.cancelled) toast(r.stage === "source" ? "Cancelled — no folders changed." : "Cancelled the second folder — nothing changed.");
+      else toast(r.error || "Couldn't open folder chooser.", true);
+      return;
+    }
+    applyState(r);
+    toast(`Loaded ${photos.length} item${photos.length === 1 ? "" : "s"}.`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+// ---- Browser version: choosing folders ---------------------------------------
+function showSetup(canResume) {
+  const { from, to } = backend.folderNames();
+  $("fromName").textContent = from || "";
+  $("toName").textContent = to || "";
+  // One obvious next step at a time.
+  $("chooseFrom").classList.toggle("primary", !from);
+  $("chooseTo").classList.toggle("primary", Boolean(from) && !to);
+  const resume = $("resumeBtn");
+  resume.classList.toggle("hidden", !(from && to));
+  resume.textContent = canResume === true ? `Continue sorting “${from}” into “${to}”` : `Start sorting “${from}”`;
+  ["photo", "video", "loading", "noPreview", "emptyState"].forEach((id) => $(id).classList.add("hidden"));
+  renderId++;
+  stopMedia();
+  $("setup").classList.remove("hidden");
+  document.body.classList.add("setting-up");
+}
+
+async function startSorting() {
+  try {
+    if (!(await backend.reconnect())) {
+      toast("The browser needs permission for both folders to sort them.", true);
+      return;
+    }
+    const s = await backend.state();
+    $("setup").classList.add("hidden");
+    document.body.classList.remove("setting-up");
+    applyState(s);
+  } catch (e) {
+    toast(e.name === "NotFoundError" ? "One of those folders was moved or deleted. Choose it again."
+      : `Couldn't open the folders: ${e.message}`, true);
+  }
+}
+
+async function chooseInBrowser(which) {
+  try {
+    if (!(await backend.choose(which))) return;
+  } catch (e) {
+    toast(`Couldn't open that folder: ${e.message}`, true);
+    return;
+  }
+  showSetup();
+  const { from, to } = backend.folderNames();
+  if (which === "to" && from && to) startSorting();
+}
+
+async function startBrowserMode() {
+  await new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "browser-mode.js";
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  backend = createBrowserBackend();
+  if (!backend.supported) {
+    $("unsupported").classList.remove("hidden");
+  } else if (await backend.restore()) {
+    startSorting();
+  } else {
+    showSetup(true);
+  }
+}
+
+// Fallback if native dialogs aren't available: type the two paths.
+async function pickByTyping() {
+  const source = prompt("Paste the FROM folder (photos/videos to sort):", $("srcPath").title || "");
+  if (source === null) return;
+  const destParent = prompt("Paste the TO folder (its subfolders are the destinations):", $("destPath").title || "");
+  if (destParent === null) return;
+  const r = await api("/api/set-folders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: source.trim(), destParent: destParent.trim() }),
+  });
+  if (r.ok === false) {
+    const msgs = [];
+    if (r.errors && r.errors.source) msgs.push("From folder: " + r.errors.source);
+    if (r.errors && r.errors.destParent) msgs.push("To folder: " + r.errors.destParent);
+    toast(msgs.join("  ") || "Could not load folders.", true);
+    return;
+  }
+  applyState(r);
+  toast(`Loaded ${photos.length} item${photos.length === 1 ? "" : "s"}.`);
+}
+
+async function sendTo(folder, btnEl) {
+  if (busy || !photos.length) return;
+  busy = true;
+  const name = photos[idx];
+  if (btnEl) { btnEl.classList.add("flash"); setTimeout(() => btnEl.classList.remove("flash"), 250); }
+  // Release the video file handle before moving it, so Windows lets us move it.
+  if (isVideo(name)) stopMedia();
+  const r = await backend.move(name, folder, showProgress(`Moving to “${folder}”…`));
+  busy = false;
+  if (r.ok === false) {
+    toast(r.error || "Move failed.", true);
+    if (isVideo(name)) render(); // we stopped it above: put it back
+    return;
+  }
+  // Remove the sorted photo from the list; stay on the same index (next photo slides in).
+  photos.splice(idx, 1);
+  canUndo = true;
+  sortedSome = true;
+  // Refresh folder buttons so the one we used shows its new count/thumbnail.
+  if (r.folders) { folders = r.folders; coverV[folder] = Date.now(); renderFolders(); }
+  render();
+  toast(`Moved to “${folder}”.`);
+}
+
+async function undo() {
+  if (busy) return;
+  busy = true;
+  const r = await backend.undo(showProgress("Undoing…"));
+  busy = false;
+  if ("canUndo" in r) canUndo = r.canUndo;
+  if (r.ok === false) {
+    toast(r.error || "Nothing to undo.", true);
+    $("undoBtn").disabled = !canUndo;
+    return;
+  }
+  toast(`Restored “${r.restored}”.`);
+  photos = r.photos || [];
+  folders = r.folders || [];
+  if (photos.includes(r.restored)) idx = photos.indexOf(r.restored);
+  Object.keys(coverV).forEach((name) => { coverV[name] = Date.now(); });
+  renderFolders();
+  render();
+}
+
+// Copying a big video takes a moment in the browser version, so say how far along it is.
+function showProgress(label) {
+  const started = Date.now();
+  let shown = -1;
+  return (fraction) => {
+    const percent = Math.floor(fraction * 100);
+    if (Date.now() - started < 400 || percent === shown) return;
+    shown = percent;
+    toast(`${label} ${percent}%`);
+  };
+}
+
+async function newFolder() {
+  const name = prompt("Name for the new folder:");
+  if (!name) return;
+  const r = await backend.newFolder(name.trim());
+  if (r.ok === false) { toast(r.error || "Could not create folder.", true); return; }
+  folders = r.folders || [];
+  renderFolders();
+  toast(`Created “${name.trim()}”.`);
+}
+
+function next() { if (idx < photos.length - 1) { idx++; render(); } }
+function prev() { if (idx > 0) { idx--; render(); } }
+
+// Wire up controls.
+$("chooseBtn").addEventListener("click", pickFolders);
+$("nextBtn").addEventListener("click", next);
+$("prevBtn").addEventListener("click", prev);
+$("undoBtn").addEventListener("click", undo);
+$("skipBtn").addEventListener("click", next);
+$("newFolderBtn").addEventListener("click", newFolder);
+
+document.addEventListener("keydown", (e) => {
+  // Don't hijack typing in the path fields.
+  if (e.target.tagName === "INPUT") return;
+  // Leave browser shortcuts such as Ctrl+S alone, and wait for the folders.
+  if (e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("setting-up")) return;
+  if (e.key === "ArrowRight") { next(); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { prev(); e.preventDefault(); }
+  else if (e.repeat) return; // holding a key down shouldn't move a whole run of photos
+  else if (e.key.toLowerCase() === "u") { undo(); }
+  else if (e.key.toLowerCase() === "s") { next(); }
+  else if (e.key >= "1" && e.key <= "9") {
+    const i = parseInt(e.key, 10) - 1;
+    if (folders[i]) {
+      const btn = document.querySelector(`.folder[data-folder="${CSS.escape(folders[i].name)}"]`);
+      sendTo(folders[i].name, btn);
+    }
+  }
+});
+
+window.addEventListener("beforeunload", (e) => { if (busy) e.preventDefault(); });
+
+if (BROWSER_MODE) {
+  $("chooseFrom").addEventListener("click", () => chooseInBrowser("from"));
+  $("chooseTo").addEventListener("click", () => chooseInBrowser("to"));
+  $("resumeBtn").addEventListener("click", startSorting);
+  startBrowserMode();
+} else {
+  document.body.classList.remove("setting-up");
+  $("emptyState").classList.remove("hidden");
+  backend = pythonBackend;
+  loadState();
+}
+</script>
+</body>
+</html>

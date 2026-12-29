@@ -1,0 +1,4 @@
+# Optional libraries for previewing photo formats browsers can't show.
+# The app runs without them, but HEIC/RAW files won't preview (they still sort).
+pillow-heif>=1.5.0   # HEIC / HEIF / HIF (iPhone & Sony) photos
+rawpy>=0.27.0        # camera RAW photos (Sony .arw, Canon, Nikon, etc.)
